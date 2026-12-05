@@ -95,3 +95,57 @@ test('expired subscription cannot run tools without credits', async () => {
   assert.equal(me.body.user.planActive, false);
   assert.equal(me.body.user.credits, 0);
 });
+
+test('duplicate payment webhook does not grant credits twice', async () => {
+  const token = await login('asha@test.com');
+  const creditsBefore = (await call('GET', '/api/me', { token })).body.user.credits;
+
+  // Create a payment order for 10 credits
+  const orderResponse = await call('POST', '/api/payments/create-order', {
+    token,
+    body: { pack: 'pack10' },
+  });
+
+  assert.equal(orderResponse.status, 201);
+  const orderId = orderResponse.body.order.id;
+
+  const payload = JSON.stringify({
+    type: 'payment.captured',
+    data: {
+      orderId,
+      paymentId: 'payment_test_001',
+    },
+  });
+
+  const crypto = await import('node:crypto');
+  const signature = crypto
+    .createHmac('sha256', 'whsec_test_123')
+    .update(payload)
+    .digest('hex');
+
+  const sendWebhook = async () => {
+    const response = await fetch(base + '/api/payments/webhook', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-signature': signature,
+      },
+      body: payload,
+    });
+
+    return {
+      status: response.status,
+      body: await response.json(),
+    };
+  };
+
+  const first = await sendWebhook();
+  const second = await sendWebhook();
+
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.duplicate, true);
+
+  const me = await call('GET', '/api/me', { token });
+  assert.equal(me.body.user.credits, creditsBefore + 10);
+});
