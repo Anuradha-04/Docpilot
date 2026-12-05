@@ -80,3 +80,18 @@ test('zero-credit users cannot run a tool', async () => {
   const me = await call('GET', '/api/me', { token });
   assert.equal(me.body.user.credits, 0);
 });
+test('expired subscription cannot run tools without credits', async () => {
+  const token = await login('neha@test.com');
+
+  const r = await call('POST', '/api/tools/run', {
+    token,
+    body: { tool: 'compress', fileId: 'f_1004' },
+  });
+
+  assert.equal(r.status, 402);
+  assert.equal(r.body.error, 'NO_CREDITS');
+
+  const me = await call('GET', '/api/me', { token });
+  assert.equal(me.body.user.planActive, false);
+  assert.equal(me.body.user.credits, 0);
+});
