@@ -144,7 +144,8 @@ export function createApp() {
     const all = db.jobs
       .filter((j) => j.userId === req.userId)
       .sort((a, b) => b.createdAt - a.createdAt);
-    const items = all.slice(page * limit, page * limit + limit);
+    const start = (page - 1) * limit;
+    const items = all.slice(start, start + limit);
     res.json({ items, page, limit, total: all.length });
   });
 
